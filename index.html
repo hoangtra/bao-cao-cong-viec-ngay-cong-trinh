@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5cab">
+<title>Báo cáo công việc ngày</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#eef1f5;color:#1b2430}
+header{background:#0b5cab;color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;font-weight:700;font-size:18px}
+main{max-width:640px;margin:0 auto;padding:12px 12px calc(110px + env(safe-area-inset-bottom))}
+section{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
+h2{font-size:16px;margin:0 0 10px;color:#0b5cab}
+label{display:block;font-size:14px;color:#566;margin:8px 0 4px}
+input,textarea{width:100%;font:inherit;padding:10px;border:1px solid #c9d1dc;border-radius:8px;background:#fff;color:inherit}
+textarea{min-height:76px;resize:vertical}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:8px;padding:12px;background:#e3ebf5;color:#0b5cab;cursor:pointer;text-align:center}
+.btn{display:block;margin:0;font-size:15px}
+.primary{background:#0068ff;color:#fff}
+button:disabled{opacity:.45}
+#thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+#thumbs figure{margin:0;position:relative;aspect-ratio:1}
+#thumbs img{width:100%;height:100%;object-fit:cover;border-radius:8px}
+#thumbs button{position:absolute;top:4px;right:4px;width:32px;height:32px;padding:0;border-radius:50%;background:#000a;color:#fff}
+pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;background:#f6f8fb;border-radius:8px;padding:12px;margin:0 0 8px}
+footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #d5dbe4;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+footer .row{max-width:616px;margin:0 auto}
+#toast{position:fixed;left:16px;right:16px;bottom:96px;max-width:500px;margin:auto;background:#1b2430;color:#fff;padding:12px;border-radius:8px;text-align:center;display:none}
+</style>
+</head>
+<body>
+<header>Báo cáo công việc ngày</header>
+<main>
+<section>
+  <label for="date">Ngày báo cáo</label><input type="date" id="date">
+</section>
+<section>
+  <h2>1. Thời tiết</h2>
+  <div class="row">
+    <div><label for="am">Sáng</label><input id="am" list="weather"></div>
+    <div><label for="pm">Chiều</label><input id="pm" list="weather"></div>
+  </div>
+  <datalist id="weather"><option>Nắng</option><option>Nhiều mây</option><option>Âm u</option><option>Mưa nhỏ</option><option>Mưa to</option></datalist>
+  <label for="other">Yếu tố ảnh hưởng khác</label><input id="other">
+</section>
+<section><h2>2. Tiến độ</h2><textarea id="progress"></textarea></section>
+<section><h2>3. ATLĐ - VSMT</h2><textarea id="safety"></textarea></section>
+<section>
+  <h2>4. Nhân lực, thiết bị</h2>
+  <label for="staff">Nhân lực (kỹ thuật, giám sát)</label><input id="staff">
+  <label for="workers">Công nhân (số người)</label><input id="workers" type="number" min="0" inputmode="numeric">
+  <label for="equipment">Thiết bị (để trống nếu không ghi)</label><textarea id="equipment"></textarea>
+</section>
+<section><h2>5. Công việc thi công trong ngày</h2><textarea id="work" placeholder="Mỗi việc một dòng"></textarea></section>
+<section>
+  <h2>6. Công việc dự kiến</h2>
+  <label for="nextDate">Ngày dự kiến</label><input type="date" id="nextDate">
+  <label for="plan">Nội dung</label><textarea id="plan" placeholder="Mỗi việc một dòng"></textarea>
+</section>
+<section><h2>7. Vướng mắc, kiến nghị</h2><textarea id="issues"></textarea></section>
+<section><h2>8. Nhận xét, đánh giá</h2><textarea id="review"></textarea></section>
+<section>
+  <h2>Hình ảnh đính kèm <span id="count"></span></h2>
+  <div class="row">
+    <label class="btn">📷 Chụp ảnh<input type="file" accept="image/*" capture="environment" hidden class="pick"></label>
+    <label class="btn">🖼️ Chọn từ máy<input type="file" accept="image/*" multiple hidden class="pick"></label>
+  </div>
+  <div id="thumbs"></div>
+</section>
+<section>
+  <h2>Xem trước</h2>
+  <pre id="preview"></pre>
+  <button id="copy" style="width:100%">Sao chép nội dung</button>
+</section>
+</main>
+<div id="toast" role="status"></div>
+<footer><div class="row">
+  <button class="primary" id="sendText">1. Gửi nội dung</button>
+  <button class="primary" id="sendPhotos" disabled>2. Gửi hình ảnh</button>
+</div></footer>
+<script>
+const $ = id => document.getElementById(id);
+const FIELDS = ['am','pm','other','progress','safety','staff','workers','equipment','work','nextDate','plan','issues','review'];
+const DEFAULTS = {am:'Nắng',pm:'Nắng',other:'Không',progress:'Triển khai theo kế hoạch.',
+  safety:'Công tác an toàn lao động và vệ sinh môi trường được đảm bảo.\nKhông xảy ra sự cố mất an toàn lao động.',
+  staff:'1 kỹ thuật hiện trường.',workers:'',equipment:'',work:'',plan:'',issues:'Không.',review:'Không.'};
+const KEY = 'bc:';
+const BATCH = 10; // trình duyệt chỉ cho chia sẻ tối đa 10 tệp mỗi lần
+
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const vn = s => s ? s.split('-').reverse().join('/') : '...';
+const nextDay = s => { const d = new Date(s+'T12:00'); d.setDate(d.getDate()+1); return iso(d); };
+const lines = s => s.split('\n').map(l => l.replace(/^\s*[-•+]\s*/,'').trim()).filter(Boolean);
+const bullets = (s, empty='...') => (lines(s).length ? lines(s) : [empty]).map(l => '- '+l).join('\n');
+const inline = s => { const l = lines(s); return l.length > 1 ? '\n'+bullets(s) : ' '+(l[0]||'...'); };
+
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = 'none', 4000);
+}
+
+function buildText(){
+  const v = Object.fromEntries(FIELDS.map(f => [f, $(f).value.trim()]));
+  const out = [
+    `BÁO CÁO CÔNG VIỆC NGÀY ${vn(current)}`, '',
+    '1. Thời tiết:', `- Sáng: ${v.am||'...'}`, `- Chiều: ${v.pm||'...'}`, `- Yếu tố ảnh hưởng khác: ${v.other||'Không'}`, '',
+    `2. Tiến độ:${inline(v.progress)}`, '',
+    '3. ATLĐ - VSMT:', bullets(v.safety), '',
+    '4. Nhân lực, thiết bị:', `- Nhân lực: ${v.staff||'...'}`, `- Công nhân: ${v.workers ? v.workers+' người' : '...'}`];
+  if (v.equipment) out.push(`- Thiết bị: ${lines(v.equipment).join('; ')}`);
+  out.push('', '5. Công việc thi công trong ngày:', bullets(v.work), '',
+    `6. Công việc dự kiến ngày ${vn(v.nextDate)}:`, bullets(v.plan), '',
+    '7. Vướng mắc, kiến nghị:', bullets(v.issues, 'Không.'), '',
+    '8. Nhận xét, đánh giá:', bullets(v.review, 'Không.'));
+  return out.join('\n');
+}
+const refresh = () => $('preview').textContent = buildText();
+
+// ---- Nội dung: lưu theo ngày ----
+let current = iso(new Date());
+const load = date => JSON.parse(localStorage.getItem(KEY+date) || 'null');
+function save(){
+  try { localStorage.setItem(KEY+current, JSON.stringify(Object.fromEntries(FIELDS.map(f => [f,$(f).value])))); }
+  catch { toast('Không lưu được: bộ nhớ trình duyệt đã đầy hoặc bị chặn.'); }
+}
+function draftFor(date){
+  const prevDate = Object.keys(localStorage).filter(k => k.startsWith(KEY) && k.slice(3) < date).sort().pop();
+  const data = {...DEFAULTS, nextDate: nextDay(date)};
+  if (prevDate) {
+    const p = load(prevDate.slice(3));
+    for (const f of ['progress','safety','staff','workers','equipment']) data[f] = p[f];
+    data.work = p.plan; // kế hoạch hôm trước thành việc hôm nay
+  }
+  return data;
+}
+async function open(date){
+  current = date; $('date').value = date;
+  const data = load(date) || draftFor(date);
+  FIELDS.forEach(f => $(f).value = data[f] ?? '');
+  refresh();
+  await showPhotos();
+}
+
+// ---- Hình ảnh: IndexedDB ----
+const dbReady = new Promise((ok, fail) => {
+  const r = indexedDB.open('baocao', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('photos', {keyPath:'id', autoIncrement:true}).createIndex('date','date');
+  r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
+});
+async function db(mode, action){
+  const d = await dbReady;
+  return new Promise((ok, fail) => {
+    const tx = d.transaction('photos', mode), req = action(tx.objectStore('photos'));
+    tx.oncomplete = () => ok(req.result); tx.onerror = tx.onabort = () => fail(tx.error);
+  });
+}
+async function shrink(file){
+  const img = await createImageBitmap(file, {imageOrientation:'from-image'});
+  const k = Math.min(1, 1600/Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok, fail) => c.toBlob(b => b ? ok(b) : fail(new Error('toBlob')), 'image/jpeg', .82));
+}
+let files = [], urls = [], sent = 0, shown = 0;
+async function showPhotos(){
+  const ticket = ++shown, date = current;
+  files = []; updateSend(); // không để sót ảnh của ngày trước
+  const rows = await db('readonly', s => s.index('date').getAll(date));
+  if (ticket !== shown) return;
+  urls.forEach(URL.revokeObjectURL); urls = []; sent = 0;
+  $('thumbs').replaceChildren(...rows.map((row, i) => {
+    const fig = document.createElement('figure'), img = new Image(), x = document.createElement('button');
+    img.src = URL.createObjectURL(row.blob); urls.push(img.src); img.alt = `Ảnh ${i+1}`;
+    x.textContent = '✕'; x.setAttribute('aria-label', `Xóa ảnh ${i+1}`);
+    x.onclick = async () => { if (confirm('Xóa ảnh này?')) { await db('readwrite', s => s.delete(row.id)); showPhotos(); } };
+    fig.append(img, x); return fig;
+  }));
+  files = rows.map((r, i) => new File([r.blob], `baocao_${date}_${i+1}.jpg`, {type:'image/jpeg'}));
+  updateSend();
+}
+function updateSend(){
+  $('count').textContent = files.length ? `(${files.length})` : '';
+  $('sendPhotos').disabled = !files.length;
+  $('sendPhotos').textContent = files.length > BATCH
+    ? `2. Gửi ảnh ${sent+1}–${Math.min(sent+BATCH, files.length)} / ${files.length}` : '2. Gửi hình ảnh';
+}
+document.querySelectorAll('.pick').forEach(input => input.onchange = async () => {
+  const picked = [...input.files], date = current; input.value = '';
+  if (!picked.length) return;
+  toast('Đang xử lý ảnh...');
+  let failed = 0;
+  for (const f of picked) {
+    try { const blob = await shrink(f); await db('readwrite', s => s.add({date, blob})); }
+    catch { failed++; }
+  }
+  await showPhotos();
+  navigator.storage?.persist?.();
+  toast(failed ? `${failed} ảnh không thêm được.` : 'Đã thêm ảnh.');
+});
+
+// ---- Gửi ----
+async function copyText(){
+  try { await navigator.clipboard.writeText(buildText()); return true; } catch { return false; }
+}
+async function share(data){
+  try { await navigator.share(data); return true; }
+  catch (e) { if (e.name !== 'AbortError') toast('Không mở được bảng chia sẻ. Hãy sao chép rồi dán vào Zalo.'); return false; }
+}
+$('copy').onclick = async () => toast(await copyText() ? 'Đã sao chép. Mở Zalo và dán vào nhóm.' : 'Không sao chép được, hãy nhấn giữ vào phần xem trước.');
+$('sendText').onclick = async () => {
+  save();
+  if (navigator.share) return share({text: buildText()});
+  toast(await copyText() ? 'Máy này không có nút chia sẻ. Đã sao chép, hãy dán vào Zalo.' : 'Hãy sao chép từ phần xem trước.');
+};
+$('sendPhotos').onclick = async () => {
+  const batch = files.slice(sent, sent+BATCH);
+  if (!navigator.canShare?.({files: batch})) {
+    batch.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); });
+    toast('Đã tải ảnh về máy, hãy đính kèm trong Zalo.');
+  } else {
+    if (!await share({files: batch})) return;
+  }
+  sent = sent+BATCH < files.length ? sent+BATCH : 0;
+  updateSend();
+};
+
+FIELDS.forEach(f => $(f).addEventListener('input', () => { save(); refresh(); }));
+$('date').onchange = () => $('date').value && open($('date').value);
+open(current);
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
